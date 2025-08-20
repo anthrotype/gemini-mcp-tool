@@ -12,6 +12,17 @@ import { formatChangeModeResponse, summarizeChangeModeEdits } from './changeMode
 import { chunkChangeModeEdits } from './changeModeChunker.js';
 import { cacheChunks, getChunks } from './chunkCache.js';
 
+/**
+ * Cleans unwanted messages from Gemini CLI output
+ */
+function cleanGeminiResponse(response: string): string {
+  // Remove "Data collection is disabled." message if it appears at the start
+  let cleaned = response.replace(/^Data collection is disabled\.\s*\n?/m, '');
+  
+  // Trim any leading/trailing whitespace
+  return cleaned.trim();
+}
+
 export async function executeGeminiCLI(
   prompt: string,
   model?: string,
@@ -99,7 +110,8 @@ ${prompt_processed}
   args.push(CLI.FLAGS.PROMPT, finalPrompt);
   
   try {
-    return await executeCommand(CLI.COMMANDS.GEMINI, args, onProgress);
+    const result = await executeCommand(CLI.COMMANDS.GEMINI, args, onProgress);
+    return cleanGeminiResponse(result);
   } catch (error) {
     const errorMessage = error instanceof Error ? error.message : String(error);
     if (errorMessage.includes(ERROR_MESSAGES.QUOTA_EXCEEDED) && model !== MODELS.FLASH) {
@@ -121,7 +133,7 @@ ${prompt_processed}
         const result = await executeCommand(CLI.COMMANDS.GEMINI, fallbackArgs, onProgress);
         Logger.warn(`Successfully executed with ${MODELS.FLASH} fallback.`);
         await sendStatusMessage(STATUS_MESSAGES.FLASH_SUCCESS);
-        return result;
+        return cleanGeminiResponse(result);
       } catch (fallbackError) {
         const fallbackErrorMessage = fallbackError instanceof Error ? fallbackError.message : String(fallbackError);
         throw new Error(`${MODELS.PRO} quota exceeded, ${MODELS.FLASH} fallback also failed: ${fallbackErrorMessage}`);
